@@ -153,3 +153,10 @@ go vet ./...
 go test -v -race ./...
 docker build --build-arg APP_VERSION=1.0.0 -t myssh-sync:1.0.0 .
 ```
+
+---
+
+## 社区致谢与友情链接
+
+- 本开源项目认可并支持 **[LINUX DO](https://linux.do/)** 社区的开源分享与技术交流精神，欢迎各位佬友使用、审阅代码并提出建议。
+- 配套免费桌面客户端官网与文档：[MySSH (`myssh.dev`)](https://myssh.dev)

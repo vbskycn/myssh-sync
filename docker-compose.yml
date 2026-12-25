@@ -1,0 +1,20 @@
+services:
+  myssh-sync:
+    image: zhoujie218/myssh-sync:1.0.0
+    container_name: myssh-sync
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8822:8822"
+    volumes:
+      - ./data:/data
+    environment:
+      PORT: "8822"
+      DATA_DIR: "/data"
+      INIT_ADMIN_USER: "admin"
+      # 首次启动可自定义强密码；留空时将自动生成强随机密码并输出到容器日志
+      INIT_ADMIN_PASS: "${INIT_ADMIN_PASS:-}"
+      DEFAULT_QUOTA_MB: "100"
+      MAX_REVISIONS_PER_USER: "5"
+      MAX_BACKUPS: "20"
+      TRUST_PROXY: "true"
+      TZ: "Asia/Shanghai"

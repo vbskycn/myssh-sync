@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Deep Cobalt Navy to Midnight Slate gradient (matches MySSH & MobaXterm Blue identity) -->
+    <linearGradient id="bgGrad" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b4f8a"/>
+      <stop offset="48%" stop-color="#003566"/>
+      <stop offset="100%" stop-color="#07182c"/>
+    </linearGradient>
+
+    <!-- Soft top-left ambient glow -->
+    <radialGradient id="topGlow" cx="28%" cy="20%" r="65%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#00d2b4" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Crisp subtle inner rim stroke -->
+    <linearGradient id="rimGrad" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#00e5be" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#1e3a5f" stop-opacity="0.50"/>
+    </linearGradient>
+
+    <!-- Prompt chevron vibrant emerald-cyan gradient -->
+    <linearGradient id="chevronGrad" x1="230" y1="340" x2="540" y2="710" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2ef2cf"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+
+    <!-- Subtle drop shadow for foreground glyphs -->
+    <filter id="glyphShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#020b16" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <!-- Outer rounded squircle container (padded nicely for macOS Dock & Windows Explorer) -->
+  <rect x="48" y="48" width="928" height="928" rx="220" ry="220" fill="url(#bgGrad)"/>
+  <rect x="48" y="48" width="928" height="928" rx="220" ry="220" fill="url(#topGlow)"/>
+  <rect x="58" y="58" width="908" height="908" rx="210" ry="210" fill="none" stroke="url(#rimGrad)" stroke-width="18"/>
+
+  <!-- Subtle top terminal bar accent -->
+  <path d="M 156 236 H 868" stroke="#7dd3fc" stroke-opacity="0.16" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="204" cy="172" r="22" fill="#ff6b6b" fill-opacity="0.90"/>
+  <circle cx="272" cy="172" r="22" fill="#ffe066" fill-opacity="0.90"/>
+  <circle cx="340" cy="172" r="22" fill="#2ef2cf" fill-opacity="0.95"/>
+
+  <!-- Encrypted cloud sync micro-badge on top right -->
+  <g transform="translate(708, 126)" filter="url(#glyphShadow)">
+    <rect x="0" y="0" width="144" height="92" rx="46" fill="#00e5be" fill-opacity="0.16" stroke="#2ef2cf" stroke-opacity="0.72" stroke-width="10"/>
+    <!-- Minimal shield/lock core dot -->
+    <path d="M 52 46 L 67 60 L 96 32" fill="none" stroke="#2ef2cf" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Primary Focal Mark: Bold Terminal Prompt `>_` -->
+  <g filter="url(#glyphShadow)">
+    <!-- Bold '>' chevron -->
+    <path
+      d="M 248 378 L 456 544 L 248 710"
+      fill="none"
+      stroke="url(#chevronGrad)"
+      stroke-width="84"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <!-- Bold crisp white '_' cursor bar -->
+    <rect
+      x="500"
+      y="646"
+      width="276"
+      height="82"
+      rx="41"
+      fill="#ffffff"
+    />
+  </g>
+</svg>

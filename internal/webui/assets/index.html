@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MySSH 同步中心</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <!-- 登录视图 -->
+  <div id="login-view" class="login-shell hidden">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/favicon.svg" alt="MySSH" />
+        <div>
+          <div class="login-brand-name">MySSH 同步中心</div>
+          <div class="login-brand-ver num" id="login-version">v0.1.0</div>
+        </div>
+      </div>
+      <div id="auth-tabs" class="auth-tabs hidden">
+        <button type="button" id="tab-auth-login" class="auth-tab active">登录账号</button>
+        <button type="button" id="tab-auth-register" class="auth-tab">免费注册</button>
+      </div>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-username">账号</label>
+          <input id="login-username" class="input" type="text" autocomplete="username" placeholder="请输入用户名" required />
+        </div>
+        <div class="field">
+          <label for="login-password">主密码</label>
+          <input id="login-password" class="input" type="password" autocomplete="current-password" placeholder="请输入主密码" required />
+        </div>
+        <div class="field hidden" id="login-totp-wrap">
+          <label for="login-totp">两步验证码（6 位 2FA）</label>
+          <input id="login-totp" class="input mono" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+        </div>
+        <div id="login-err" class="muted" style="color:var(--danger);font-size:12.5px;margin-bottom:10px;"></div>
+        <button id="login-submit" class="btn btn-primary" style="width:100%;height:38px;" type="submit">登录同步中心</button>
+      </form>
+      <form id="register-form" class="hidden">
+        <div class="field">
+          <label for="reg-username">用户名（3~32 位字母/数字/._-）</label>
+          <input id="reg-username" class="input" type="text" autocomplete="username" placeholder="例如：myname" required />
+        </div>
+        <div class="field">
+          <label for="reg-display">昵称（可选）</label>
+          <input id="reg-display" class="input" type="text" placeholder="方便识别的显示名称" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="reg-password">主密码（至少 8 位）</label>
+            <input id="reg-password" class="input" type="password" autocomplete="new-password" placeholder="请牢记，不可找回" required />
+          </div>
+          <div class="field">
+            <label for="reg-password2">确认主密码</label>
+            <input id="reg-password2" class="input" type="password" autocomplete="new-password" placeholder="再次输入主密码" required />
+          </div>
+        </div>
+        <div class="field hidden" id="reg-invite-wrap">
+          <label for="reg-invite">邀请码</label>
+          <input id="reg-invite" class="input mono" type="text" placeholder="例如：MYSSH-XXXXXXXX" />
+        </div>
+        <div class="field hidden" id="reg-captcha-wrap">
+          <label for="reg-captcha-ans">人机验证码（点击图片刷新）</label>
+          <div class="captcha-row">
+            <input id="reg-captcha-ans" class="input mono" type="text" inputmode="numeric" placeholder="输入算式结果" />
+            <img id="reg-captcha-img" class="captcha-img" alt="验证码" title="点击刷新验证码" />
+          </div>
+        </div>
+        <div id="reg-err" class="muted" style="color:var(--danger);font-size:12.5px;margin-bottom:10px;"></div>
+        <button id="reg-submit" class="btn btn-primary" style="width:100%;height:38px;" type="submit">免费注册并登录</button>
+        <div class="muted" style="margin-top:8px;font-size:11.5px;line-height:1.5;">
+          主密码仅在您的设备本地派生加密密钥，服务端零明文存储；请务必妥善牢记主密码。
+        </div>
+      </form>
+      <div class="muted" style="margin-top:16px;font-size:12px;text-align:center;">
+        客户端与同步中心共享端到端加密账号体系 · <a href="https://myssh.dev" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:none;">myssh.dev</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 工作台视图 -->
+  <div id="app-view" class="app-shell hidden">
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <aside id="sidebar" class="sidebar">
+      <div id="brand-home" class="sidebar-brand" title="返回运行概览">
+        <img src="/favicon.svg" alt="MySSH" />
+        <div class="brand-text">
+          <div class="brand-name">MySSH 同步中心</div>
+          <div class="brand-ver num" id="sidebar-version">v0.1.0</div>
+        </div>
+      </div>
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+      <div class="sidebar-foot">
+        <span class="sidebar-foot-text" id="sidebar-user-badge"></span>
+        <button id="btn-logout" class="btn btn-sm" title="退出登录">退出</button>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <button id="btn-mobile-menu" class="btn icon-btn mobile-menu-btn" title="菜单">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <button id="btn-collapse" class="btn icon-btn desktop-collapse-btn" title="折叠侧边栏">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+            </button>
+            <span id="topbar-title" class="page-title">运行概览</span>
+          </div>
+          <div class="topbar-right">
+            <button id="btn-refresh" class="btn btn-sm">刷新</button>
+            <button id="btn-theme" class="btn icon-btn" title="切换明暗主题">
+              <svg id="theme-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div id="workspace-inner" class="workspace-inner"></div>
+      </main>
+
+      <footer class="app-footer">
+        <div class="footer-inner">
+          <div>
+            <span id="footer-copy" class="num">© 2026 MySSH v0.1.0</span>
+            <span class="muted"> · 多账号端到端加密 SSH 同步服务（服务端零明文）</span>
+          </div>
+          <a class="footer-gh" href="https://github.com/vbskycn/myssh-sync" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+            <span>vbskycn</span>
+          </a>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <script src="/crypto.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

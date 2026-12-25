@@ -1,6 +1,6 @@
 services:
   myssh-sync:
-    image: zhoujie218/myssh-sync:1.0.0
+    image: zhoujie218/myssh-sync:latest
     container_name: myssh-sync
     restart: unless-stopped
     ports:

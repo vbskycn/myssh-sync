@@ -161,6 +161,11 @@ func (h *Handler) issueSessionResponse(
 		if platform == "" {
 			platform = "Desktop"
 		}
+		if oldIDs, dupErr := h.db.RevokeDuplicateDevicesByName(u.ID, deviceID, deviceName, platform); dupErr == nil {
+			for _, oldID := range oldIDs {
+				h.hub.DisconnectDevice(u.ID, oldID)
+			}
+		}
 		if err := h.db.UpsertDevice(u.ID, deviceID, deviceName, platform, ip); err != nil {
 			h.log.Error("upsert device failed for %s: %v", u.Username, err)
 		}
@@ -498,8 +503,21 @@ type logoutRequest struct {
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	var req logoutRequest
 	_ = decodeJSON(w, r, 16*1024, &req)
+	var uid, devID string
 	if strings.TrimSpace(req.RefreshToken) != "" {
-		h.db.RevokeRefreshToken(req.RefreshToken)
+		uid, devID = h.db.RevokeRefreshTokenAndDevice(req.RefreshToken)
+	}
+	if uid == "" {
+		authz := strings.TrimSpace(r.Header.Get("Authorization"))
+		if strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+			if claims, err := crypto.VerifyJWT(h.auth.Secret(), strings.TrimSpace(authz[7:])); err == nil && claims.Scope == "sync" && claims.DeviceID != "" {
+				_ = h.db.RevokeDevice(claims.UserID, claims.DeviceID)
+				uid, devID = claims.UserID, claims.DeviceID
+			}
+		}
+	}
+	if uid != "" && devID != "" && devID != "web" {
+		h.hub.DisconnectDevice(uid, devID)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     middleware.SessionCookie,

@@ -2,8 +2,8 @@
 
 **MySSH Sync Server** 是 [MySSH](https://myssh.dev) 桌面客户端的官方开源同步服务端（社区版）。使用纯 Go + SQLite 构建，单容器即可在你的个人 VPS、家庭 NAS 或企业内网中 30 秒搭建完全自主可控的多账号端到端加密同步中心。
 
-- **当前版本**：`v1.0.0`（唯一版本源：`VERSION`）
-- **Docker Hub 镜像**：`zhoujie218/myssh-sync:1.0.0` / `zhoujie218/myssh-sync:latest`
+- **当前版本**：`v1.2.16`（唯一版本源：`VERSION`）
+- **Docker Hub 镜像**：`zhoujie218/myssh-sync:latest`（推荐） / `zhoujie218/myssh-sync:1.2.16`
 - **桌面客户端官网与下载**：[https://myssh.dev](https://myssh.dev)
 - **开源协议**：[Apache-2.0](LICENSE)
 
@@ -34,7 +34,7 @@ mkdir -p /www/wwwroot/myssh-sync/data && cd /www/wwwroot/myssh-sync
 ```yaml
 services:
   myssh-sync:
-    image: zhoujie218/myssh-sync:1.0.0
+    image: zhoujie218/myssh-sync:latest
     container_name: myssh-sync
     restart: unless-stopped
     ports:
@@ -73,7 +73,7 @@ docker run -d \
   -e INIT_ADMIN_PASS="ChangeMe_StrongPass_2026!" \
   -e TRUST_PROXY=true \
   -e TZ=Asia/Shanghai \
-  zhoujie218/myssh-sync:1.0.0
+  zhoujie218/myssh-sync:latest
 ```
 
 > 如为局域网内网直接 IP 访问测试，可将 `-p 127.0.0.1:8822:8822` 改为 `-p 8822:8822`；**公网部署强烈建议仅绑定 `127.0.0.1:8822` 并前置 Nginx / Caddy / 宝塔 HTTPS 反向代理**。
@@ -102,7 +102,7 @@ location / {
 配置完成后访问 `https://你的域名/health`，返回如下 JSON 即表示运行正常：
 
 ```json
-{"app_name":"MySSH Sync","auth_mode":"account-e2ee","edition":"community","service":"myssh-sync-server","status":"ok","version":"1.0.0"}
+{"app_name":"MySSH Sync","auth_mode":"account-e2ee","edition":"community","service":"myssh-sync-server","status":"ok","version":"1.2.16"}
 ```
 
 ---
@@ -151,7 +151,7 @@ location / {
 ```bash
 go vet ./...
 go test -v -race ./...
-docker build --build-arg APP_VERSION=1.0.0 -t myssh-sync:1.0.0 .
+docker build --build-arg APP_VERSION=1.2.16 -t myssh-sync:1.2.16 .
 ```
 
 ---

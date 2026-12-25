@@ -2,7 +2,7 @@
 FROM golang:1.24-alpine AS builder
 
 ARG APP_NAME=MySSH-Sync
-ARG APP_VERSION=1.0.0
+ARG APP_VERSION=1.2.16
 ARG GIT_COMMIT=dev
 ARG BUILD_TIME=unknown
 

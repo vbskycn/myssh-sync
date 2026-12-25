@@ -360,6 +360,8 @@ func (d *DB) initTablesLocked() error {
 	}
 	// 兼容旧数据库在线升级：追加 register_ip 列（已存在时忽略错误）
 	_, _ = d.conn.Exec(`ALTER TABLE users ADD COLUMN register_ip TEXT NOT NULL DEFAULT ''`)
+	// 启动时幂等去重同账号同名同平台的遗留幽灵设备，仅保留每台电脑最近同步的 1 条活跃会话
+	_, _, _ = d.cleanupDevicesLocked(true, 0)
 	return nil
 }
 
@@ -1172,11 +1174,200 @@ func (d *DB) ValidateRefreshToken(rawToken string) (*RefreshToken, error) {
 	return &rt, nil
 }
 
+func isGenericDeviceName(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	switch n {
+	case "", "myssh desktop", "myssh windows", "myssh macos", "myssh linux", "myssh device", "desktop", "windows", "macos", "linux", "unknown":
+		return true
+	default:
+		return false
+	}
+}
+
+// RevokeDuplicateDevicesByName 同一账号下使用相同真实电脑名与系统平台重新登录时自动去重旧 device_id。
+func (d *DB) RevokeDuplicateDevicesByName(userID, keepDeviceID, name, platform string) ([]string, error) {
+	if strings.TrimSpace(userID) == "" || isGenericDeviceName(name) {
+		return nil, nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	cleanName := strings.ToLower(strings.TrimSpace(name))
+	cleanPlat := strings.ToLower(strings.TrimSpace(platform))
+	if cleanPlat == "" {
+		cleanPlat = "desktop"
+	}
+
+	rows, err := d.conn.Query(`
+		SELECT id FROM devices
+		WHERE user_id = ? AND id != ? AND revoked_at IS NULL
+		  AND LOWER(TRIM(name)) = ? AND LOWER(TRIM(platform)) = ?
+	`, userID, strings.TrimSpace(keepDeviceID), cleanName, cleanPlat)
+	if err != nil {
+		return nil, err
+	}
+	var oldIDs []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && id != "" {
+			oldIDs = append(oldIDs, id)
+		}
+	}
+	rows.Close()
+	if len(oldIDs) == 0 {
+		return nil, nil
+	}
+
+	ts := nowUTC()
+	tx, err := d.conn.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	for _, oldID := range oldIDs {
+		if _, err := tx.Exec(`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id = ? AND revoked_at IS NULL`, ts, userID, oldID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`, ts, userID, oldID); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return oldIDs, nil
+}
+
+// CleanupDevices 批量清理重复的同机遗留设备（每台电脑仅保留最新同步的 1 条）及长期未活跃设备。
+func (d *DB) CleanupDevices(dedup bool, inactiveDays int) (dedupCount int64, staleCount int64, err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.cleanupDevicesLocked(dedup, inactiveDays)
+}
+
+func (d *DB) cleanupDevicesLocked(dedup bool, inactiveDays int) (dedupCount int64, staleCount int64, err error) {
+
+	ts := nowUTC()
+	tx, err := d.conn.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	if dedup {
+		type devRow struct{ id, userID, name, platform string }
+		rows, qErr := tx.Query(`
+			SELECT id, user_id, name, platform
+			FROM devices
+			WHERE revoked_at IS NULL
+			ORDER BY COALESCE(last_sync_at, created_at) DESC, created_at DESC, rowid DESC
+		`)
+		if qErr != nil {
+			return 0, 0, qErr
+		}
+		seen := make(map[string]struct{})
+		var dupTargets []devRow
+		for rows.Next() {
+			var r devRow
+			if sErr := rows.Scan(&r.id, &r.userID, &r.name, &r.platform); sErr != nil {
+				rows.Close()
+				return 0, 0, sErr
+			}
+			if isGenericDeviceName(r.name) {
+				continue
+			}
+			key := r.userID + "\x00" + strings.ToLower(strings.TrimSpace(r.name)) + "\x00" + strings.ToLower(strings.TrimSpace(r.platform))
+			if _, exists := seen[key]; exists {
+				dupTargets = append(dupTargets, r)
+			} else {
+				seen[key] = struct{}{}
+			}
+		}
+		rows.Close()
+
+		for _, r := range dupTargets {
+			res, eErr := tx.Exec(`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id = ? AND revoked_at IS NULL`, ts, r.userID, r.id)
+			if eErr != nil {
+				return 0, 0, eErr
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				dedupCount += n
+			}
+			_, _ = tx.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`, ts, r.userID, r.id)
+		}
+	}
+
+	if inactiveDays > 0 {
+		cutoff := time.Now().UTC().Add(-time.Duration(inactiveDays) * 24 * time.Hour).Format(time.RFC3339)
+		rows, qErr := tx.Query(`SELECT id, user_id FROM devices WHERE revoked_at IS NULL AND COALESCE(last_sync_at, created_at) < ?`, cutoff)
+		if qErr != nil {
+			return 0, 0, qErr
+		}
+		type target struct{ id, userID string }
+		var staleTargets []target
+		for rows.Next() {
+			var t target
+			if rows.Scan(&t.id, &t.userID) == nil {
+				staleTargets = append(staleTargets, t)
+			}
+		}
+		rows.Close()
+		for _, t := range staleTargets {
+			res, eErr := tx.Exec(`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id = ? AND revoked_at IS NULL`, ts, t.userID, t.id)
+			if eErr != nil {
+				return 0, 0, eErr
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				staleCount += n
+			}
+			_, _ = tx.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`, ts, t.userID, t.id)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return dedupCount, staleCount, nil
+}
+
+// RevokeRefreshToken 仅作废单条刷新令牌（用于 Refresh Token 轮转防重放，不影响设备在线状态）。
 func (d *DB) RevokeRefreshToken(rawToken string) {
+	rawToken = strings.TrimSpace(rawToken)
+	if rawToken == "" {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	hash := crypto.SHA256Hex([]byte(rawToken))
-	_, _ = d.conn.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ?`, nowUTC(), hash)
+	_, _ = d.conn.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL`, nowUTC(), hash)
+}
+
+func (d *DB) RevokeRefreshTokenAndDevice(rawToken string) (userID, deviceID string) {
+	rawToken = strings.TrimSpace(rawToken)
+	if rawToken == "" {
+		return "", ""
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	hash := crypto.SHA256Hex([]byte(rawToken))
+	_ = d.conn.QueryRow(`SELECT user_id, device_id FROM refresh_tokens WHERE token_hash = ?`, hash).Scan(&userID, &deviceID)
+
+	ts := nowUTC()
+	tx, err := d.conn.Begin()
+	if err != nil {
+		_, _ = d.conn.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ?`, ts, hash)
+		return userID, deviceID
+	}
+	defer tx.Rollback()
+
+	_, _ = tx.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL`, ts, hash)
+	if userID != "" && deviceID != "" && deviceID != "web" {
+		_, _ = tx.Exec(`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id = ? AND revoked_at IS NULL`, ts, userID, deviceID)
+		_, _ = tx.Exec(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`, ts, userID, deviceID)
+	}
+	_ = tx.Commit()
+	return userID, deviceID
 }
 
 // ── Sync Revisions (严格按 user_id 隔离 + 乐观锁并发保护) ─────────────────────
